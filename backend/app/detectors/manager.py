@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import logging
 import sys
 from pathlib import Path
 from typing import Any, Dict, Optional
@@ -16,6 +17,8 @@ from app.detectors.tampering_ela import compute_ela_and_noise
 from app.detectors.uncertainty import evaluate_evidence
 from app.detectors.video_gru import VideoGRUPredictor
 
+logger = logging.getLogger(__name__)
+
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 _CANDIDATE_ML_DIRS = [
     getattr(settings, "ML_DIR", None),
@@ -27,6 +30,9 @@ ML_DIR = next(
     _REPO_ROOT.parent / "ml",
 )
 ML_ROOT = ML_DIR.parent
+IMAGE_CKPT = ML_DIR / "checkpoints" / "image_detection" / "clip_vit_b16_v2_best.pt"
+FACE_CKPT = ML_DIR / "checkpoints" / "face_manipulation" / "effnetv2_s_ffpp_v5_sbi_best.pt"
+FACE_DETECTOR_CKPT = ML_DIR / "checkpoints" / "face_detection" / "blaze_face_short_range.tflite"
 
 if str(ML_ROOT) not in sys.path:
     sys.path.insert(0, str(ML_ROOT))
@@ -51,10 +57,11 @@ class InferenceManager:
         self.ai_model_version = "v2.0"
         self.face_model_name = "Sentinel-Face v5_sbi"
         self.face_model_version = "v5_sbi (T=1.046)"
+        self.sentinel_load_error: Optional[str] = None
 
         init_kwargs = {
-            "image_ckpt": str(ML_DIR / "checkpoints" / "image_detection" / "clip_vit_b16_v2_best.pt"),
-            "face_ckpt": str(ML_DIR / "checkpoints" / "face_manipulation" / "effnetv2_s_ffpp_v5_sbi_best_bal_acc.pt"),
+            "image_ckpt": str(IMAGE_CKPT),
+            "face_ckpt": str(FACE_CKPT),
             "image_threshold": settings.THRESHOLD_AI_SUSPICIOUS,
             "face_threshold": settings.THRESHOLD_FACE_SUSPICIOUS,
         }
@@ -63,9 +70,7 @@ class InferenceManager:
         if "device" in sig.parameters:
             init_kwargs["device"] = self.device
         if "face_detector_ckpt" in sig.parameters:
-            init_kwargs["face_detector_ckpt"] = str(
-                ML_DIR / "checkpoints" / "face_detection" / "blaze_face_short_range.tflite"
-            )
+            init_kwargs["face_detector_ckpt"] = str(FACE_DETECTOR_CKPT)
 
         try:
             self.sentinel = ImageSentinel(**init_kwargs)
@@ -73,7 +78,8 @@ class InferenceManager:
             self.sentinel.analyze(warmup, include_gradcam=True, encode_base64=False)
         except Exception as exc:
             self.sentinel = None
-            self._sentinel_load_error = str(exc)
+            self.sentinel_load_error = str(exc)
+            logger.exception("Failed to load image and face inference models")
 
         # New ML modules (safe/lazy loaded so missing checkpoints won't crash startup)
         gru_ckpt = ML_DIR / "checkpoints" / "video_gru_best_v2.pt"
@@ -100,7 +106,7 @@ class InferenceManager:
         )
 
         # 1. Face branch: v5_sbi (1280-dim)
-        v5_ckpt_path = ML_DIR / "checkpoints" / "face_manipulation" / "effnetv2_s_ffpp_v5_sbi_best_bal_acc.pt"
+        v5_ckpt_path = FACE_CKPT
         if v5_ckpt_path.exists():
             ckpt = torch.load(str(v5_ckpt_path), map_location="cpu", weights_only=False)
             model_name = ckpt.get("model_name", "tf_efficientnetv2_s") if isinstance(ckpt, dict) else "tf_efficientnetv2_s"
@@ -126,7 +132,7 @@ class InferenceManager:
             self._v5_gru_tf = None
 
         # 2. Scene branch: CLIP ViT-B/16 via open_clip encode_image (512-dim, matches video_gru_best_v2.pt)
-        clip_ckpt_path = ML_DIR / "checkpoints" / "image_detection" / "clip_vit_b16_v2_best.pt"
+        clip_ckpt_path = IMAGE_CKPT
         if clip_ckpt_path.exists():
             import open_clip
 

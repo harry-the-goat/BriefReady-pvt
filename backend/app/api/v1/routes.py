@@ -44,7 +44,13 @@ STANDARD_LIMITATIONS = [
 
 @router.get("/health")
 async def health():
-    return {"status": "ok", "service": settings.PROJECT_NAME, "version": settings.VERSION}
+    models_ready = inference_manager.sentinel is not None
+    return {
+        "status": "ok" if models_ready else "degraded",
+        "service": settings.PROJECT_NAME,
+        "version": settings.VERSION,
+        "image_models_ready": models_ready,
+    }
 
 
 @router.get("/models")
@@ -55,26 +61,33 @@ async def list_models():
                 "name": inference_manager.ai_model_name,
                 "version": inference_manager.ai_model_version,
                 "task": "ai_generation",
+                "status": "ready" if inference_manager.sentinel is not None else "unavailable",
+                "error": inference_manager.sentinel_load_error,
             },
             {
                 "name": inference_manager.face_model_name,
                 "version": inference_manager.face_model_version,
                 "task": "face_manipulation",
+                "status": "ready" if inference_manager.sentinel is not None else "unavailable",
+                "error": inference_manager.sentinel_load_error,
             },
             {
                 "name": "Sentinel-Audio v2 (MelodyMachine)",
                 "version": "v2.0",
                 "task": "audio_spoof",
+                "status": "ready" if inference_manager.audio_spoof.model is not None else "lazy",
             },
             {
                 "name": "Sentinel-Video GRU",
                 "version": "v2 (1792-dim: v5_sbi + open_clip)",
                 "task": "video_temporal_gru",
+                "status": "ready" if inference_manager.video_gru.model is not None else "unavailable",
             },
             {
                 "name": "ELA + Laplacian Noise Residual",
                 "version": "heuristic-v1",
                 "task": "tampering_ela",
+                "status": "ready",
             },
         ]
     }
@@ -103,6 +116,12 @@ async def analyze_image(file: UploadFile = File(...)):
     try:
         with Image.open(io.BytesIO(content)) as img:
             rgb_img = img.convert("RGB")
+            if inference_manager.sentinel is None:
+                detail = (
+                    inference_manager.sentinel_load_error
+                    or "Image inference models are unavailable."
+                )
+                raise HTTPException(status_code=503, detail=detail)
             result = await inference_manager.analyze_image(rgb_img, include_gradcam=True)
 
         ela_heatmap_path = settings.HEATMAP_DIR / f"{analysis_id}_ela.jpg"

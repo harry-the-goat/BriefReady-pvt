@@ -15,7 +15,7 @@ IMAGENET_STD = [0.229, 0.224, 0.225]
 CLIP_MEAN = [0.48145466, 0.4578275, 0.40821073]
 CLIP_STD = [0.26862954, 0.26130258, 0.27577711]
 
-DEFAULT_FACE_CKPT = "ml/checkpoints/face_manipulation/effnetv2_s_ffpp_v5_sbi_best_bal_acc.pt"
+DEFAULT_FACE_CKPT = "ml/checkpoints/face_manipulation/effnetv2_s_ffpp_v5_sbi_best.pt"
 
 
 class SentinelGradCAM:

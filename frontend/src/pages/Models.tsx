@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
-import { getModels } from '../lib/api'
+import { getModels, type ModelInfo } from '../lib/api'
 
 export default function Models() {
-  const [models, setModels] = useState<Array<{ name: string; version: string; task: string }> | null>(null)
+  const [models, setModels] = useState<ModelInfo[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   useEffect(() => {
     getModels().then((data) => setModels(data.models)).catch((err) => setError(err.message))
@@ -17,6 +17,12 @@ export default function Models() {
           <p className="font-medium">{model.name}</p>
           <p className="mt-1 text-sm text-slate-400">{model.version}</p>
           <p className="mt-2 text-xs text-sky-400">{model.task}</p>
+          {model.status && (
+            <p className={`mt-2 text-xs ${model.status === 'unavailable' ? 'text-red-400' : 'text-emerald-400'}`}>
+              {model.status === 'lazy' ? 'Loads on first analysis' : model.status}
+            </p>
+          )}
+          {model.error && <p className="mt-2 break-words text-xs text-red-300">{model.error}</p>}
         </div>
       ))}</div>}
     </div>

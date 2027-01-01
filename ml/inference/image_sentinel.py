@@ -41,6 +41,7 @@ class ImageSentinel:
         image_threshold: float = 0.50,
         face_threshold: float = 0.60,
         device: str | None = None,
+        face_detector_ckpt: str | None = None,
     ):
         self.device = torch.device(device or ("cuda" if torch.cuda.is_available() else "cpu"))
         self.image_threshold = image_threshold
@@ -48,7 +49,14 @@ class ImageSentinel:
 
         self.image_engine = SentinelGradCAM(ckpt_path=image_ckpt, device=str(self.device))
         self.face_engine = SentinelGradCAM(ckpt_path=face_ckpt, device=str(self.device))
-        self.face_detector = MediaPipeFaceDetector(min_detection_confidence=0.5, margin=0.25)
+        if face_detector_ckpt is not None:
+            self.face_detector = MediaPipeFaceDetector(
+                min_detection_confidence=0.5,
+                margin=0.25,
+                model_path=face_detector_ckpt,
+            )
+        else:
+            self.face_detector = MediaPipeFaceDetector(min_detection_confidence=0.5, margin=0.25)
 
     @torch.no_grad()
     def _predict_fast(self, engine: SentinelGradCAM, pil_img: Image.Image) -> float:
