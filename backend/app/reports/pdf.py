@@ -222,7 +222,8 @@ def build_pdf_report(report: ForensicReportSchema, pdf_path: Path) -> Path:
     assess_lines = [
         Paragraph(_pdf_text(report.final_assessment.value), assess_heading_style),
         Paragraph(
-            f"<b>Disagreement Flag:</b> {'YES \u2014 conflicting evidence (manual review recommended)' if disagreement_flag else 'No'}",
+            "<b>Disagreement Flag:</b> "
+            + ("YES — conflicting evidence (manual review recommended)" if disagreement_flag else "No"),
             body_style,
         ),
         Spacer(1, 2),
