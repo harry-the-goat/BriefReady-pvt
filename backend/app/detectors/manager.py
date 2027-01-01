@@ -219,13 +219,29 @@ class InferenceManager:
         w, h = rgb.size
         if self.sentinel is None:
             return {
-                "whole_image": {
-                    "fake_prob": 0.0,
-                    "heatmap_base64": None,
-                    "status": "unavailable",
-                    "error": getattr(self, "_sentinel_load_error", "Model checkpoints unavailable"),
-                },
+                "detector_outputs": [
+                    {
+                        "model_name": self.ai_model_name,
+                        "model_version": self.ai_model_version,
+                        "task": "ai_generation",
+                        "raw_score": None,
+                        "threshold": settings.THRESHOLD_AI_SUSPICIOUS,
+                        "status": "unavailable",
+                        "error": getattr(self, "_sentinel_load_error", "Model checkpoints unavailable"),
+                    },
+                    {
+                        "model_name": self.face_model_name,
+                        "model_version": self.face_model_version,
+                        "task": "face_manipulation",
+                        "raw_score": None,
+                        "threshold": settings.THRESHOLD_FACE_SUSPICIOUS,
+                        "status": "unavailable",
+                    },
+                ],
                 "faces": [],
+                "faces_detected": 0,
+                "combined_gradcam": None,
+                "assessment": evaluate_evidence(),
             }
         res = self.sentinel.analyze(rgb, include_gradcam=include_gradcam, encode_base64=False)
 
