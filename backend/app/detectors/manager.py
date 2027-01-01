@@ -67,9 +67,13 @@ class InferenceManager:
                 ML_DIR / "checkpoints" / "face_detection" / "blaze_face_short_range.tflite"
             )
 
-        self.sentinel = ImageSentinel(**init_kwargs)
-        warmup = Image.new("RGB", (256, 256), color=(128, 128, 128))
-        self.sentinel.analyze(warmup, include_gradcam=True, encode_base64=False)
+        try:
+            self.sentinel = ImageSentinel(**init_kwargs)
+            warmup = Image.new("RGB", (256, 128), color=(128, 128, 128))
+            self.sentinel.analyze(warmup, include_gradcam=True, encode_base64=False)
+        except Exception as exc:
+            self.sentinel = None
+            self._sentinel_load_error = str(exc)
 
         # New ML modules (safe/lazy loaded so missing checkpoints won't crash startup)
         gru_ckpt = ML_DIR / "checkpoints" / "video_gru_best_v2.pt"
@@ -213,6 +217,16 @@ class InferenceManager:
     def _run_sync(self, image: Image.Image, include_gradcam: bool = True) -> dict:
         rgb = image.convert("RGB")
         w, h = rgb.size
+        if self.sentinel is None:
+            return {
+                "whole_image": {
+                    "fake_prob": 0.0,
+                    "heatmap_base64": None,
+                    "status": "unavailable",
+                    "error": getattr(self, "_sentinel_load_error", "Model checkpoints unavailable"),
+                },
+                "faces": [],
+            }
         res = self.sentinel.analyze(rgb, include_gradcam=include_gradcam, encode_base64=False)
 
         ai_score = float(res["whole_image"]["fake_prob"])
